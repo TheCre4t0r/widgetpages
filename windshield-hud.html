@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Windshield HUD</title>
+<meta name="claude:search" content="A heads-up display for driving: a phone lies flat on the dashboard and its mirrored screen reflects off the windshield. Shows GPS speed, elevation and the time in large glowing numerals on pure black. Settings for flip direction, rotation, units, color and brightness. Similar to a car HUD or head-up display app.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HUD">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--c:#eefcff;--dim:1}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--c);overflow:hidden;font-family:'Saira Semi Condensed',system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;left:50%;top:50%;container-type:size;transform:translate(-50%,-50%)}
+#hud{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:5cqmin;padding:6cqmin;opacity:var(--dim);transition:opacity .4s}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;text-shadow:0 0 1.6cqmin color-mix(in srgb,var(--c) 45%,transparent)}
+.mid{flex:1.7}
+.val{font-weight:500;font-size:13cqmin;line-height:1;font-variant-numeric:tabular-nums}
+.val small{font-size:.38em;font-weight:400;margin-left:.15em;opacity:.8}
+#spd{font-weight:600;font-size:40cqmin;line-height:.82;font-variant-numeric:tabular-nums;transition:opacity .4s}
+.lab{font-weight:300;font-size:4.6cqmin;opacity:.7;margin-top:2cqmin;letter-spacing:.04em}
+.rule{width:1px;align-self:stretch;margin-block:18cqmin;background:var(--c);opacity:.28}
+#gps{position:absolute;left:0;right:0;bottom:3.5cqmin;text-align:center;font-size:3.2cqmin;font-weight:300;opacity:.5}
+.stale #spd{opacity:.35}
+.demo #gps{font-size:5cqmin;font-weight:500;opacity:.9;color:#ffc15e}
+@container (aspect-ratio < 1){
+ #hud{flex-direction:column;gap:3cqmin}
+ .rule{width:auto;height:1px;align-self:stretch;margin:0 20cqmin}
+ #spd{font-size:46cqmin}
+ .val{font-size:15cqmin}
+ .mid{flex:1.4;justify-content:center}
+}
+</style>
+<div id="stage">
+ <div id="hud">
+  <div class="col">
+   <div class="val" id="alt">—</div>
+   <div class="lab" id="altlab">ft elevation</div>
+  </div>
+  <div class="rule"></div>
+  <div class="col mid">
+   <div id="spd">0</div>
+   <div class="lab" id="unitlab">mph</div>
+  </div>
+  <div class="rule"></div>
+  <div class="col">
+   <div class="val" id="clk">--:--</div>
+   <div class="lab" id="clklab">time</div>
+  </div>
+ </div>
+ <div id="gps">waiting for GPS</div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:#000;color:#eefcff;z-index:5}
+.card{max-width:520px;width:100%}
+.card h1{font-size:40px;line-height:1.05;font-weight:500;margin:0 0 12px}
+.card ol{padding-left:1.2em;margin:0 0 20px;font-size:16px;line-height:1.5;color:#b9cdd2}
+.card li{margin-bottom:6px}
+.note{font-size:13px;color:#7f9499;margin-top:14px}
+button{font:inherit;font-size:16px;color:#eefcff;background:#11191b;border:1px solid #2c3a3d;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible{outline:2px solid #5ff3ff;outline-offset:2px}
+.go{background:#5ff3ff;color:#001417;border:0;font-weight:600;font-size:18px;width:100%;min-height:52px}
+#ui{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:14px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:rgba(8,12,13,.94);border-top:1px solid #1f2a2c;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;transform:translateY(110%);transition:transform .25s}
+#ui.on{transform:none}
+.sw{width:44px;padding:0;border-radius:50%;border:2px solid #2c3a3d}
+.sw[aria-pressed=true]{border-color:#fff}
+</style>
+<div id="ui" aria-label="Settings">
+ <button id="bFlip"></button>
+ <button id="bRot"></button>
+ <button id="bUnit"></button>
+ <button id="bClock"></button>
+ <button id="bDim"></button>
+ <span id="sws" style="display:flex;gap:8px"></span>
+ <button id="bDone">Done</button>
+</div>
+
+<div class="ov" id="start">
+ <div class="card">
+  <h1>Windshield HUD</h1>
+  <ol>
+   <li>Lay the phone flat on the dash, screen up, with its top edge toward the windshield.</li>
+   <li>Tap Start and allow location access.</li>
+   <li>If the reflection reads wrong, tap the screen and change Flip or Rotate.</li>
+  </ol>
+  <button class="go" id="bStart">Start</button>
+  <p class="note">Set it up before you drive. Works best at night or with a dark dash; max out screen brightness and turn off auto-lock if the screen still sleeps.</p>
+  <p class="note" id="env"></p>
+ </div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const stage=$('stage'),hud=$('hud'),ui=$('ui');
+const COLORS=['#eefcff','#5ff3ff','#6dff9c','#ffc15e'];
+const DIMS=[1,.7,.45];
+const FLIPS={v:'vertical',h:'horizontal',off:'off'};
+let S={flip:'v',rot:0,unit:'mph',color:COLORS[0],dim:1,h24:false};
+try{Object.assign(S,JSON.parse(localStorage.getItem('hud-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('hud-settings',JSON.stringify(S))}catch(e){}};
+
+function layout(){
+ const w=innerWidth,h=innerHeight,side=S.rot%180!==0;
+ stage.style.width=(side?h:w)+'px';
+ stage.style.height=(side?w:h)+'px';
+ const sx=S.flip==='h'?-1:1,sy=S.flip==='v'?-1:1;
+ stage.style.transform=`translate(-50%,-50%) rotate(${S.rot}deg) scale(${sx},${sy})`;
+}
+function apply(){
+ document.documentElement.style.setProperty('--c',S.color);
+ document.documentElement.style.setProperty('--dim',S.dim);
+ $('bFlip').textContent='Flip: '+FLIPS[S.flip];
+ $('bRot').textContent='Rotate '+S.rot+'°';
+ $('bUnit').textContent=S.unit==='mph'?'mph · ft':'km/h · m';
+ $('bClock').textContent=S.h24?'24-hour':'12-hour';
+ $('bDim').textContent='Brightness '+Math.round(S.dim*100)+'%';
+ $('unitlab').textContent=S.unit;
+ $('altlab').textContent=(S.unit==='mph'?'ft':'m')+' elevation';
+ $('sws').innerHTML=COLORS.map(c=>`<button class="sw" data-c="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${c===S.color}"></button>`).join('');
+ layout();render();save();
+}
+
+$('bFlip').onclick=()=>{const k=Object.keys(FLIPS);S.flip=k[(k.indexOf(S.flip)+1)%k.length];apply();poke()};
+$('bRot').onclick=()=>{S.rot=(S.rot+90)%360;apply();poke()};
+$('bUnit').onclick=()=>{S.unit=S.unit==='mph'?'km/h':'mph';apply();poke()};
+$('bClock').onclick=()=>{S.h24=!S.h24;apply();tick();poke()};
+$('bDim').onclick=()=>{S.dim=DIMS[(DIMS.indexOf(S.dim)+1)%DIMS.length]||1;apply();poke()};
+$('sws').onclick=e=>{const c=e.target.dataset?.c;if(c){S.color=c;apply();poke()}};
+$('bDone').onclick=e=>{e.stopPropagation();ui.classList.remove('on')};
+let hideT;
+function poke(){clearTimeout(hideT);hideT=setTimeout(()=>ui.classList.remove('on'),8000)}
+stage.onclick=()=>{ui.classList.toggle('on');poke()};
+
+let spd=null,alt=null,acc=null,last=null,lastFix=0,demo=false;
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+function render(){
+ const mph=S.unit==='mph';
+ $('spd').textContent=spd==null?'—':String(Math.round(spd*(mph?2.23694:3.6)));
+ $('alt').textContent=alt==null?'—':fmt(alt*(mph?3.28084:1));
+ if(demo)$('gps').textContent='Demo numbers, not your real speed · GPS isn’t available here';
+ else if(!lastFix)$('gps').textContent='waiting for GPS';
+ else $('gps').textContent=acc!=null?'GPS ±'+(mph?fmt(acc*3.28084)+' ft':fmt(acc)+' m'):'GPS';
+}
+function hav(a,b){
+ const R=6371000,r=Math.PI/180,dLa=(b.latitude-a.latitude)*r,dLo=(b.longitude-a.longitude)*r;
+ const x=Math.sin(dLa/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin(dLo/2)**2;
+ return 2*R*Math.asin(Math.sqrt(x));
+}
+function onPos(p){
+ const c=p.coords,t=p.timestamp||Date.now();
+ let v=c.speed;
+ if(v==null||isNaN(v)||v<0){
+  v=last?hav(last.c,c)/Math.max((t-last.t)/1000,.001):0;
+  if(last&&(t-last.t)<500)v=spd??0;
+ }
+ if(v<0.45)v=0;
+ spd=spd==null?v:spd+0.6*(v-spd);
+ if(c.altitude!=null&&!isNaN(c.altitude))alt=alt==null?c.altitude:alt+0.3*(c.altitude-alt);
+ acc=c.accuracy;last={c,t};lastFix=Date.now();
+ hud.classList.remove('stale');render();
+}
+function onErr(e){
+ if(!lastFix){startDemo()}
+}
+function startDemo(){
+ if(demo)return;demo=true;stage.classList.add('demo');alt=244;let t0=Date.now();
+ setInterval(()=>{const s=(Date.now()-t0)/1000;spd=Math.max(0,24+6*Math.sin(s/6)+1.5*Math.sin(s/1.7));alt=244+8*Math.sin(s/20);render()},500);
+ render();
+}
+setInterval(()=>{if(lastFix&&Date.now()-lastFix>5000)hud.classList.add('stale')},1000);
+
+function tick(){
+ const d=new Date(),m=String(d.getMinutes()).padStart(2,'0');
+ let h=d.getHours();
+ if(S.h24){$('clk').textContent=String(h).padStart(2,'0')+':'+m}
+ else{const ap=h<12?'AM':'PM';h=h%12||12;$('clk').innerHTML=h+':'+m+'<small>'+ap+'</small>'}
+}
+tick();setInterval(tick,1000);
+
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+
+$('bStart').onclick=()=>{
+ $('start').style.display='none';
+ wake();
+ try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}
+ if(!window.isSecureContext||!navigator.geolocation){startDemo();return}
+ try{navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000})}catch(e){startDemo()}
+ setTimeout(()=>{if(!lastFix&&!demo)$('gps').textContent='still waiting for GPS · go outside or check location permission'},20000);
+};
+if(!window.isSecureContext)$('env').textContent='This page needs to be opened over https for GPS to work.';
+
+addEventListener('resize',layout);
+addEventListener('orientationchange',()=>setTimeout(layout,200));
+apply();
+}
+</script>
+</body>
+</html>
